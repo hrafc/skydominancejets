@@ -1,0 +1,1 @@
+Optional local Three.js dependency. Run npm install and npm run setup from the project root, or let the game load the pinned Three.js r160 module from jsDelivr/unpkg on its first online launch. See README.md.
