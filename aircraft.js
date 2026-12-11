@@ -1,0 +1,55 @@
+import {TVC,axisFor,nozzleWeight,rotate} from './tvc.js?v=1500';
+export const AIRCRAFT=[
+{id:'hawk',name:'BAE Systems Hawk T1',short:'Hawk T1',type:'Advanced jet trainer',price:0,len:11.9,span:9.4,mass:5100,max:285,stall:45,accel:8.6,turn:.70,roll:2.1,boost:false,engines:1,gear:1.55,desc:' forgiving handling / excellent training aircraft'},
+{id:'su27',name:'Sukhoi Su-27 Flanker',short:'Su-27 Flanker',type:'Air superiority fighter',price:5000,len:21.9,span:14.7,mass:23400,max:690,stall:65,accel:12,turn:.76,roll:2.2,boost:true,engines:2,gear:1.9,desc:'Twin-engine power and sustained turns'},
+{id:'gripen',name:'Saab JAS 39 Gripen',short:'JAS 39 Gripen',type:'Multirole fighter',price:12500,len:14.1,span:8.4,mass:8500,max:620,stall:55,accel:13,turn:.93,roll:2.8,boost:true,engines:1,gear:1.65,desc:'Canard-delta agility and rapid response'},
+{id:'f14',name:'Grumman F-14 Tomcat',short:'F-14 Tomcat',type:'Fleet defense interceptor',price:20000,len:19.1,span:19.5,mass:27000,max:690,stall:67,accel:11.5,turn:.63,roll:1.7,boost:true,engines:2,gear:2,desc:'Variable-sweep wings and carrier capability'},
+{id:'rafale',name:'Dassault Rafale M',short:'Rafale M',type:'Carrier-capable multirole fighter',price:28000,len:15.27,span:10.51,mass:15000,max:530,stall:54,accel:13.8,turn:1.04,roll:2.8,boost:true,engines:2,gear:2.4765,desc:'Twin-engine canard-delta agility and naval deck capability'},
+{id:'su37',name:'Sukhoi Su-37 Terminator',short:'Su-37 Terminator',type:'Thrust-vectoring demonstrator',price:35000,len:22.2,span:14.7,mass:25000,max:690,stall:58,accel:14,turn:1.06,roll:2.6,boost:true,engines:2,gear:1.9,vector:true,desc:'Supermaneuverable thrust-vectoring airframe'},
+{id:'f22',name:'Lockheed Martin F-22 Raptor',short:'F-22 Raptor',type:'Stealth air superiority fighter',price:60000,len:18.9,span:13.6,mass:26000,max:680,stall:58,accel:16,turn:1.02,roll:2.7,boost:true,engines:2,gear:2,vector:true,desc:'High thrust, supercruise and agile handling'},
+{id:'su57',name:'Sukhoi Su-57 Felon',short:'Su-57 Felon',type:'Fifth-generation fighter',price:75000,len:20.1,span:14.1,mass:25000,max:720,stall:56,accel:16.5,turn:1.12,roll:2.8,boost:true,engines:2,gear:2,vector:true,desc:'Extreme agility and high-energy performance'}];
+export const LIVERIES=[['factory','Factory finish',null],['arctic','Arctic gray',0x9caab2],['night','Midnight',0x242e35],['desert','Desert sand',0xb79a73],['demo','Display red',0x9d2933]];
+// Imported source assets: standard GLB buffers, authored normals, UVs and embedded PBR textures.
+export async function loadAircraft(T,a){
+ const r=await fetch(`assets/${a.id}.glb?v=1500`);if(!r.ok)throw Error(`Missing ${a.id}.glb (${r.status})`);
+ const b=await r.arrayBuffer(),d=new DataView(b);if(d.getUint32(0,true)!==0x46546c67||d.getUint32(4,true)!==2)throw Error('Invalid GLB');
+ const n=d.getUint32(12,true),j=JSON.parse(new TextDecoder().decode(new Uint8Array(b,20,n))),off=28+n;
+ const types={5126:Float32Array,5125:Uint32Array,5123:Uint16Array,5121:Uint8Array},sizes={SCALAR:1,VEC2:2,VEC3:3,VEC4:4};
+ const read=i=>{const x=j.accessors[i],v=j.bufferViews[x.bufferView],p=off+(v.byteOffset||0)+(x.byteOffset||0),C=types[x.componentType];return new C(b,p,x.count*sizes[x.type])};
+ const texCache=new Map();const tex=(i,srgb=false)=>{if(i===undefined)return Promise.resolve(null);const key=i+':'+srgb;if(texCache.has(key))return texCache.get(key);const task=(async()=>{const im=j.images[j.textures[i].source],v=j.bufferViews[im.bufferView],url=URL.createObjectURL(new Blob([new Uint8Array(b,off+(v.byteOffset||0),v.byteLength)],{type:im.mimeType}));try{const img=await new Promise((ok,fail)=>{const image=new Image();image.onload=()=>ok(image);image.onerror=()=>fail(Error('Texture decode failed: '+a.id));image.src=url});const t=new T.Texture(img);t.flipY=false;t.colorSpace=srgb?T.SRGBColorSpace:T.NoColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;t.needsUpdate=true;return t}finally{URL.revokeObjectURL(url)}})();texCache.set(key,task);return task};
+ const mats=await Promise.all(j.materials.map(async m=>{const p=m.pbrMetallicRoughness||{},c=p.baseColorFactor||[1,1,1,1],mr=await tex(p.metallicRoughnessTexture?.index);return new T.MeshStandardMaterial({name:m.name,color:new T.Color(c[0],c[1],c[2]),map:await tex(p.baseColorTexture?.index,true),normalMap:await tex(m.normalTexture?.index),metalnessMap:mr,roughnessMap:mr,metalness:p.metallicFactor??.12,roughness:p.roughnessFactor??.65,side:T.DoubleSide,transparent:m.alphaMode==='BLEND',opacity:c[3],depthWrite:m.alphaMode!=='BLEND'})}));
+ const model=new T.Group();for(const node of j.nodes){for(const p of j.meshes[node.mesh].primitives){const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(read(p.attributes.POSITION),3));if(p.attributes.NORMAL!==undefined)g.setAttribute('normal',new T.BufferAttribute(read(p.attributes.NORMAL),3));if(p.attributes.TEXCOORD_0!==undefined)g.setAttribute('uv',new T.BufferAttribute(read(p.attributes.TEXCOORD_0),2));g.setIndex(new T.BufferAttribute(read(p.indices),1));if(!g.hasAttribute('normal'))g.computeVertexNormals();g.computeBoundingBox();const mesh=new T.Mesh(g,mats[p.material]);mesh.name=node.name;mesh.userData=node.extras||{};mesh.castShadow=!mesh.material.transparent;mesh.receiveShadow=false;model.add(mesh)}}model.userData={exhaust:j.extras.exhaust};return model;
+}
+export function prepareAircraft(T,source,a,livery='factory'){
+ const model=source.clone(true),wings=[],flaps=[],tails=[],nozzles=[],gear=new T.Group(),gearOff=new T.Group();model.add(gear,gearOff);
+ const tint=LIVERIES.find(l=>l[0]===livery)?.[2],groups=new Map();
+ for(const o of [...model.children]){if(!o.isMesh)continue;o.material=o.material.clone();const {role,pivot,hingeAxis}=o.userData;if(tint!=null&&!o.material.transparent&&!/cockpit|seat|vc_|wheel|gear|glass|light|engine|nozzle|hud/i.test(o.name+' '+o.material.name))o.material.color.setHex(tint);
+ if(role==='gear_on'){gear.add(o);continue}if(role==='gear_off'){gearOff.add(o);continue}if(!pivot||!['flap','tail','sweep'].includes(role))continue;
+ const key=role+':'+o.name;let g=groups.get(key);if(!g){g=new T.Group();g.position.set(...pivot);g.userData.sideIndex=pivot[0]<0?0:1;g.userData.hingeAxis=hingeAxis?new T.Vector3(...hingeAxis).normalize():new T.Vector3(1,0,0);model.add(g);groups.set(key,g);(role==='flap'?flaps:role==='tail'?tails:wings).push(g)}g.add(o);o.position.copy(g.position).multiplyScalar(-1);
+ }
+ wings.sort((x,y)=>x.position.x-y.position.x);gearOff.visible=false;
+ const config=TVC[a.id],deform=[];
+ if(config)for(const mesh of model.children){if(!mesh.isMesh)continue;const geo=mesh.geometry,positions=geo.attributes.position,normals=geo.attributes.normal,bounds={min:geo.boundingBox.min.toArray(),max:geo.boundingBox.max.toArray()},verts=[];
+ for(let k=0;k<positions.count;k++){const x=positions.getX(k),y=positions.getY(k),z=positions.getZ(k),hit=nozzleWeight(config,mesh.name,bounds,x,y,z);if(hit&&hit.w>0)verts.push({k,x,y,z,n:[normals.getX(k),normals.getY(k),normals.getZ(k)],...hit})}
+ if(verts.length){mesh.geometry=geo.clone();mesh.geometry.attributes.position.setUsage(T.DynamicDrawUsage);mesh.geometry.attributes.normal.setUsage(T.DynamicDrawUsage);mesh.frustumCulled=false;deform.push({mesh,verts})}}
+ const engines=config?config.engines:source.userData.exhaust;
+ const flames=[];for(let i=0;i<engines.length;i++){const [x,y,z,radius,hinge]=engines[i],group=new T.Group();group.position.set(x,y,config?hinge:z);if(config)group.userData.tvcAxis=new T.Vector3(...axisFor(config,i));const plume=new T.Group();if(config)plume.position.z=z-hinge;group.add(plume);
+for(const core of [false,true]){const profile=[[1,0],[1.04,.10],[.88,.28],[.77,.48],[.52,.72],[.27,.91],[.015,1]].map(([x,y])=>new T.Vector2(radius*x*(core?.61:1),y*(core?.78:1)));const geo=new T.LatheGeometry(profile,32);geo.rotateX(Math.PI/2);const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,uniforms:{time:{value:0},power:{value:0},core:{value:core?1:0},burn:{value:0}},vertexShader:`
+#include <common>
+#include <logdepthbuf_pars_vertex>
+varying float axial;varying vec3 vNormal;varying vec3 vView;
+void main(){axial=position.z;vec4 mvPosition=modelViewMatrix*vec4(position,1.);vNormal=normalize(normalMatrix*normal);vView=-mvPosition.xyz;gl_Position=projectionMatrix*mvPosition;
+#include <logdepthbuf_vertex>
+}`,fragmentShader:`
+#include <common>
+#include <logdepthbuf_pars_fragment>
+uniform float time;uniform float power;uniform float core;uniform float burn;varying float axial;varying vec3 vNormal;varying vec3 vView;
+void main(){
+#include <logdepthbuf_fragment>
+float z=clamp(axial/(1.-.22*core),0.,1.);float diamonds=pow(.5+.5*cos(z*46.+sin(time*29.)*.16),6.);float edge=pow(abs(dot(normalize(vNormal),normalize(vView))),.7);float fade=(1.-smoothstep(.42,1.,z));float turbulence=.88+.12*sin(z*83.-time*47.);vec3 blue=vec3(.11,.38,1.);vec3 hot=vec3(1.,.55,.18);vec3 c=mix(blue,hot,smoothstep(.04,.5,z)*burn);c=mix(c,vec3(.85,.94,1.),diamonds*.58*burn+core*.29);float alpha=power*fade*edge*turbulence*(.28+core*.35+diamonds*.24*burn);gl_FragColor=vec4(c,alpha);
+#include <tonemapping_fragment>
+#include <colorspace_fragment>
+}`});const mesh=new T.Mesh(geo,mat);mesh.renderOrder=2;if(config?.flat){mesh.scale.x=1.04;mesh.scale.y=.39}plume.add(mesh)}model.add(group);group.visible=false;flames.push(group)}model.userData={wings,flaps,tails,nozzles,gear,gearOff,flames,config,deform,lastAngles:[]};return model}
+export function animateAircraft(model,a,s,t){const p=model.userData;if(!p.gear)return;p.gear.visible=!!s.gear;p.gearOff.visible=!s.gear;p.flaps.forEach(f=>f.quaternion.setFromAxisAngle(f.userData.hingeAxis,(a.id==='su27'?1:-1)*(s.flaps||0)*.15+(s.bank||0)*(f.userData.sideIndex===0?-.11:.11)));p.tails.forEach(f=>f.quaternion.setFromAxisAngle(f.userData.hingeAxis,(s.pitch||0)*.35));p.wings.forEach(w=>w.rotation.y=(w.position.x<0?1:-1)*Math.max(0,Math.min(1,(s.speed-130)/310))* .803);const angles=p.config?(s.tvcAngles||[0,0]):[];
+ if(p.config&&angles.some((angle,i)=>angle!==p.lastAngles[i])){for(const {mesh,verts} of p.deform){const pos=mesh.geometry.attributes.position,nor=mesh.geometry.attributes.normal;for(const v of verts){const [cx,cy,,r,hinge]=p.config.engines[v.i],axis=axisFor(p.config,v.i),angle=(angles[v.i]||0)*v.w;const [x,y,z]=rotate([v.x-cx,v.y-cy,v.z-hinge],axis,angle),n=rotate(v.n,axis,angle);pos.setXYZ(v.k,x+cx,y+cy,z+hinge);nor.setXYZ(v.k,...n)}pos.needsUpdate=true;nor.needsUpdate=true}p.lastAngles=angles.slice()}
+ p.flames.forEach((f,i)=>{const throttle=s.throttle||0,boost=!!s.boost;f.visible=boost||throttle>.42;if(p.config)f.quaternion.setFromAxisAngle(f.userData.tvcAxis,angles[i]||0);const len=boost?(3.2+throttle*3.1):(.28+throttle*.65),plume=f.children[0];plume.scale.set(1+.035*Math.sin(t*35+i),1+.035*Math.sin(t*32+i),len*(1+.035*Math.sin(t*41+i)));for(const m of plume.children){m.material.uniforms.time.value=t+i*.3;m.material.uniforms.power.value=boost?1:throttle*.24;m.material.uniforms.burn.value=boost?1:0}})}
